@@ -57,7 +57,29 @@ class ViewerHandler(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(VIEWER_DIR), **kwargs)
 
+    def local_names(self, scheme=""):
+        port = self.server.server_address[1]
+        return (f"{scheme}127.0.0.1:{port}", f"{scheme}localhost:{port}")
+
+    def host_ok(self):
+        # Binding to 127.0.0.1 does not stop DNS rebinding (evil.example -> 127.0.0.1);
+        # the Host header still names the attacker's domain, so check it.
+        if self.headers.get("Host") in self.local_names():
+            return True
+        self.send_error(403, "Forbidden host")
+        return False
+
+    def origin_ok(self):
+        # Any web page can POST here with fetch(mode: "no-cors") and no preflight.
+        # Browsers always send Origin on POST, so only the viewer page itself passes.
+        if self.headers.get("Origin") in self.local_names("http://"):
+            return True
+        self.send_error(403, "Forbidden origin")
+        return False
+
     def do_GET(self):
+        if not self.host_ok():
+            return
         if self.path == "/api/latest":
             self.send_latest()
         elif self.path == "/api/list":
@@ -73,6 +95,8 @@ class ViewerHandler(http.server.SimpleHTTPRequestHandler):
             super().do_GET()
 
     def do_POST(self):
+        if not (self.host_ok() and self.origin_ok()):
+            return
         if self.path == "/api/run":
             self.run_code()
         elif self.path == "/api/edit":
