@@ -17,12 +17,34 @@ Claude writes the parametric Python code, executes it, and the model appears in 
 
 ```bash
 # Clone into your Claude Code skills directory
-git clone https://github.com/YOUR_USER/claude-render-skill.git ~/.claude/skills/render
+git clone https://github.com/Jiraphat-DEV/render.git ~/.claude/skills/render
 
 # First run installs build123d automatically (~30s)
 ```
 
-That's it. Type `/render a box with a hole` in any Claude Code session.
+That's it. Type `/render a box with a hole` in any Claude Code session. The
+skill only runs when you type `/render`; Claude does not pick it on its own.
+
+## Security
+
+The viewer can run Python, so this fork locks it down:
+
+- The server answers only requests whose `Host` is `127.0.0.1:<port>` or
+  `localhost:<port>`, and every POST needs a matching `Origin`. Other web
+  pages open in your browser cannot run code or queue edits through it, and
+  DNS rebinding is blocked.
+- Model names are checked, so the API cannot read or write outside
+  `viewer/models/`.
+- three.js is served from `viewer/vendor/three/` (0.170.0, MIT) instead of a
+  CDN, and build123d is pinned in `setup.sh`.
+- The skill pre-approves only read-only tools; shell commands and file writes
+  go through your normal Claude Code permissions.
+
+Run the server checks with:
+
+```bash
+cd ~/.claude/skills/render && .venv/bin/python3 -m unittest viewer.test_serve
+```
 
 ## How it works
 
@@ -83,6 +105,8 @@ can see exactly what you asked for before the change lands.
 ├── viewer/
 │   ├── index.html     # Three.js viewer, hamburger menu, edit/slice tools
 │   ├── serve.py       # Local HTTP server (port 3123) + /api/edit endpoint
+│   ├── test_serve.py  # Security checks for serve.py
+│   ├── vendor/three/  # three.js 0.170.0, served locally
 │   ├── render.py      # render() helper: exports .glb + .step + .stl and
 │   │                  # saves a copy of the model script next to them
 │   ├── models/        # Generated .glb / .step files + scripts
@@ -98,8 +122,7 @@ can see exactly what you asked for before the change lands.
 - Claude Code
 
 No other Python dependencies: `setup.sh` creates an isolated venv and installs
-everything. The viewer page itself loads three.js from jsdelivr, so the first
-load needs network access.
+everything. The viewer works offline.
 
 ## Manual usage
 
