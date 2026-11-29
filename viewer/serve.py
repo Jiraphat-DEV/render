@@ -11,6 +11,7 @@ import base64
 import http.server
 import json
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -29,6 +30,7 @@ MODELS_DIR = VIEWER_DIR / "models"
 EDITS_DIR = VIEWER_DIR / "edits"
 SCRIPT_PATH = MODELS_DIR / "script.py"
 VENV_PYTHON = SKILL_DIR / ".venv" / "bin" / "python3"
+MODEL_NAME = re.compile(r"[\w .-]{1,100}")  # slug-like, never "/" or "\"
 
 
 def get_python():
@@ -57,7 +59,36 @@ class ViewerHandler(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(VIEWER_DIR), **kwargs)
 
+    def local_names(self, scheme=""):
+        port = self.server.server_address[1]
+        return (f"{scheme}127.0.0.1:{port}", f"{scheme}localhost:{port}")
+
+    def host_ok(self):
+        # Binding to 127.0.0.1 does not stop DNS rebinding (evil.example -> 127.0.0.1);
+        # the Host header still names the attacker's domain, so check it.
+        if self.headers.get("Host") in self.local_names():
+            return True
+        self.send_error(403, "Forbidden host")
+        return False
+
+    def origin_ok(self):
+        # Any web page can POST here with fetch(mode: "no-cors") and no preflight.
+        # Browsers always send Origin on POST, so only the viewer page itself passes.
+        if self.headers.get("Origin") in self.local_names("http://"):
+            return True
+        self.send_error(403, "Forbidden origin")
+        return False
+
+    def name_ok(self, name):
+        # Model names become viewer/models/<name>.py: no path separators allowed.
+        if MODEL_NAME.fullmatch(name):
+            return True
+        self.send_error(400, "Invalid model name")
+        return False
+
     def do_GET(self):
+        if not self.host_ok():
+            return
         if self.path == "/api/latest":
             self.send_latest()
         elif self.path == "/api/list":
@@ -73,6 +104,8 @@ class ViewerHandler(http.server.SimpleHTTPRequestHandler):
             super().do_GET()
 
     def do_POST(self):
+        if not (self.host_ok() and self.origin_ok()):
+            return
         if self.path == "/api/run":
             self.run_code()
         elif self.path == "/api/edit":
@@ -111,7 +144,9 @@ class ViewerHandler(http.server.SimpleHTTPRequestHandler):
 
     def get_model_info(self):
         # /api/model/<name> — return code for a specific model
-        name = self.path.split("/api/model/", 1)[1]
+        name = unquote(self.path.split("/api/model/", 1)[1])
+        if not self.name_ok(name):
+            return
         script = MODELS_DIR / f"{name}.py"
         code = script.read_text() if script.exists() else ""
         self.send_json({"name": name, "code": code})
@@ -157,6 +192,8 @@ class ViewerHandler(http.server.SimpleHTTPRequestHandler):
         model_name = body.get("model") or ""
         rect = body.get("rect") or {}
 
+        if model_name and not self.name_ok(model_name):
+            return
         if not prompt:
             self.send_json({"ok": False, "error": "empty prompt"})
             return
@@ -189,6 +226,8 @@ class ViewerHandler(http.server.SimpleHTTPRequestHandler):
         body = json.loads(self.rfile.read(length))
         code = body.get("code", "")
         model = (body.get("model") or "").strip()
+        if model and not self.name_ok(model):
+            return
 
         script_path = MODELS_DIR / f"{model}.py" if model else SCRIPT_PATH
         script_path.write_text(code)

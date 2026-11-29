@@ -22,6 +22,7 @@ fi
 
 echo "Setting up render skill..."
 python3 -m venv "$VENV_DIR"
-"$VENV_DIR/bin/pip" install --quiet "build123d @ git+https://github.com/gumyr/build123d.git"
+# Pinned release: installing git HEAD meant every fresh install could pull a breaking change. Bump on purpose.
+"$VENV_DIR/bin/pip" install --quiet "build123d==0.13.0"
 touch "$VENV_DIR/.b3d-ready"
 echo "READY"

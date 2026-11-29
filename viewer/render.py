@@ -201,9 +201,12 @@ def render(
         except Exception as e:
             print(f"could not save caller script ({e})")
 
+    size = export_shape.bounding_box().size
     print(f"rendered: {glb_out}")
     print(f"step:     {step_out}")
     print(f"stl:      {stl_out}")
+    print(f"size mm: {size.X:.2f} x {size.Y:.2f} x {size.Z:.2f}  "
+          f"valid: {export_shape.is_valid}  solids: {len(export_shape.solids())}")
     return glb_out
 
 
