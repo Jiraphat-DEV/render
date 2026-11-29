@@ -60,6 +60,22 @@ class ServerSecurityTest(unittest.TestCase):
         status = self.request("GET", "/api/latest", host=f"evil.example:{self.port}")
         self.assertEqual(status, 403)
 
+    def test_run_rejects_path_traversal_in_model_name(self):
+        status = self.request("POST", "/api/run", {"code": "pass", "model": "../escaped"},
+                              origin=self.own_origin())
+        self.assertEqual(status, 400)
+        self.assertFalse((serve.VIEWER_DIR / "escaped.py").exists())
+
+    def test_edit_rejects_path_traversal_in_model_name(self):
+        # The queued edit's "script" path is what Claude later opens and rewrites.
+        body = {"prompt": "x", "model": "../../evil", "image": "data:image/png;base64,AA=="}
+        status = self.request("POST", "/api/edit", body, origin=self.own_origin())
+        self.assertEqual(status, 400)
+
+    def test_model_info_rejects_path_traversal(self):
+        status = self.request("GET", "/api/model/../serve")
+        self.assertEqual(status, 400)
+
     def test_viewer_own_origin_can_run(self):
         script = serve.MODELS_DIR / "t_selftest.py"
         try:

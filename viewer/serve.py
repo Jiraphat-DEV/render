@@ -11,6 +11,7 @@ import base64
 import http.server
 import json
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -29,6 +30,7 @@ MODELS_DIR = VIEWER_DIR / "models"
 EDITS_DIR = VIEWER_DIR / "edits"
 SCRIPT_PATH = MODELS_DIR / "script.py"
 VENV_PYTHON = SKILL_DIR / ".venv" / "bin" / "python3"
+MODEL_NAME = re.compile(r"[\w .-]{1,100}")  # slug-like, never "/" or "\"
 
 
 def get_python():
@@ -75,6 +77,13 @@ class ViewerHandler(http.server.SimpleHTTPRequestHandler):
         if self.headers.get("Origin") in self.local_names("http://"):
             return True
         self.send_error(403, "Forbidden origin")
+        return False
+
+    def name_ok(self, name):
+        # Model names become viewer/models/<name>.py: no path separators allowed.
+        if MODEL_NAME.fullmatch(name):
+            return True
+        self.send_error(400, "Invalid model name")
         return False
 
     def do_GET(self):
@@ -135,7 +144,9 @@ class ViewerHandler(http.server.SimpleHTTPRequestHandler):
 
     def get_model_info(self):
         # /api/model/<name> — return code for a specific model
-        name = self.path.split("/api/model/", 1)[1]
+        name = unquote(self.path.split("/api/model/", 1)[1])
+        if not self.name_ok(name):
+            return
         script = MODELS_DIR / f"{name}.py"
         code = script.read_text() if script.exists() else ""
         self.send_json({"name": name, "code": code})
@@ -181,6 +192,8 @@ class ViewerHandler(http.server.SimpleHTTPRequestHandler):
         model_name = body.get("model") or ""
         rect = body.get("rect") or {}
 
+        if model_name and not self.name_ok(model_name):
+            return
         if not prompt:
             self.send_json({"ok": False, "error": "empty prompt"})
             return
@@ -213,6 +226,8 @@ class ViewerHandler(http.server.SimpleHTTPRequestHandler):
         body = json.loads(self.rfile.read(length))
         code = body.get("code", "")
         model = (body.get("model") or "").strip()
+        if model and not self.name_ok(model):
+            return
 
         script_path = MODELS_DIR / f"{model}.py" if model else SCRIPT_PATH
         script_path.write_text(code)
