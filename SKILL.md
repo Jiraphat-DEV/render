@@ -249,6 +249,10 @@ before saying it is done:
    `viewer/models/<slug>.py` to `models/<slug>.py` and `viewer/models/<slug>.stl`
    to `stl/<slug>.stl`, and give the user the `stl/` path. Otherwise give the
    path under `${CLAUDE_SKILL_DIR}/viewer/models/`.
+4. **Print-design checks.** If the working directory has `.claude/skills/print-design/SKILL.md`
+   and the part is meant to be printed, follow that skill too: its brief in the script header,
+   its checks (overhang classes, tipping, sweeps, slicing with Bambu Studio, review sheet), and
+   its report headings.
 
 ## Description: $ARGUMENTS
 
